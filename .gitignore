@@ -1,5 +1,6 @@
 /build
 /target
+/jmj-release/
 .vscode
 .idea
 .DS_Store
