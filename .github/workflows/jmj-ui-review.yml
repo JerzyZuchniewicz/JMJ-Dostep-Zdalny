@@ -43,8 +43,6 @@ jobs:
           [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
           [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
           [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
-          [DllImport("oleacc.dll")] public static extern int AccessibleObjectFromWindow(IntPtr hwnd, uint objectId, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object result);
-          [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
           [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint param, IntPtr value, uint flags);
           [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
           [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
@@ -59,15 +57,6 @@ jobs:
         $app = Get-Process | Where-Object { $_.MainWindowTitle -like '*JMJ*' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
         if (-not $app) { Get-Process | Select-Object ProcessName,MainWindowTitle; throw 'No JMJ window' }
         $h = $app.MainWindowHandle
-        # Flutter enables its accessibility tree when the client accessible object is requested.
-        $iid = [Guid]'618736E0-3C3D-11CF-810C-00AA00389B71'
-        $accessible = $null
-        [JmjScreen]::AccessibleObjectFromWindow($h,4294967292,[ref]$iid,[ref]$accessible) | Out-Null
-        $child = [JmjScreen]::GetWindow($h,5)
-        if ($child -ne [IntPtr]::Zero) {
-          [JmjScreen]::AccessibleObjectFromWindow($child,4294967292,[ref]$iid,[ref]$accessible) | Out-Null
-        }
-        Start-Sleep -Seconds 5
         [JmjScreen]::ShowWindow($h,9) | Out-Null
         [JmjScreen]::SetForegroundWindow($h) | Out-Null
         function Capture($name) {
@@ -100,8 +89,38 @@ jobs:
             }
           } else {
             $maskWidth = [Math]::Min($bitmap.Width,[int][Math]::Ceiling(208*$scale))
-            $g.FillRectangle([Drawing.Brushes]::LightGray,0,0,$maskWidth,$bitmap.Height)
-            $g.DrawString('Dane dostępu zasłonięte',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,8,90)
+            # The fixed release draws exactly two 2-DIP blue vertical bars beside ID/password.
+            # Locate both bars, then redact the whole surrounding credential area (including labels).
+            # Require the known 100% layout and two correctly sized/separated runs; otherwise hide all.
+            $bands = @()
+            if ($scale -eq 1) {
+              for ($x = 22; $x -le 42; $x++) {
+                $runs = @(); $start = -1
+                for ($y = 35; $y -lt [Math]::Min(550,$bitmap.Height); $y++) {
+                  $c = $bitmap.GetPixel($x,$y)
+                  $blue = $c.R -lt 5 -and $c.G -ge 108 -and $c.G -le 118 -and $c.B -gt 250
+                  if ($blue -and $start -lt 0) { $start = $y }
+                  if (-not $blue -and $start -ge 0) {
+                    if ($y-$start -ge 40 -and $y-$start -le 70) { $runs += ,@($start,$y) }
+                    $start = -1
+                  }
+                }
+                if ($runs.Count -eq 2 -and $runs[1][0]-$runs[0][1] -ge 5 -and $runs[1][0]-$runs[0][1] -le 45) {
+                  $bands = $runs
+                  break
+                }
+              }
+            }
+            if ($bands.Count -eq 2) {
+              $top = [Math]::Max(0,$bands[0][0]-15)
+              $bottom = [Math]::Min($bitmap.Height,$bands[1][1]+30)
+              $g.FillRectangle([Drawing.Brushes]::LightGray,0,$top,$maskWidth,($bottom-$top))
+              $g.DrawString('ID i hasło zasłonięte',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,20,($top+30))
+              "Credential region masked: y=$top..$bottom" | Add-Content (Join-Path (Resolve-Path screens) "$name.geometry.txt")
+            } else {
+              $g.FillRectangle([Drawing.Brushes]::LightGray,0,0,$maskWidth,$bitmap.Height)
+              $g.DrawString('Dane dostępu zasłonięte',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,8,90)
+            }
           }
           $bitmap.Save((Join-Path (Resolve-Path screens) $name),[Drawing.Imaging.ImageFormat]::Png)
           $g.Dispose(); $bitmap.Dispose()
@@ -119,7 +138,7 @@ jobs:
         Get-Process | Where-Object { $_.ProcessName -like '*JMJ*' } | Stop-Process -Force -ErrorAction SilentlyContinue
         Stop-Service -Name 'JMJ Dostęp Zdalny' -Force
         $p = Start-Process msiexec -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -PassThru -Wait
-        "Actual unmodified JMJ 1.0.0 MSI, source cf6d8e1b5458cff32ccf45915f621936dd947ee7. Windows Server 2022 test runner. Polish UI selected in local configuration. Application and service stopped and MSI uninstalled before upload. ID and password edit rectangles, or the entire left pane if detection failed, were irreversibly masked in memory before saving; no unredacted screenshot is uploaded. This is a GUI capture, not a two-computer session test. Uninstall exit: $($p.ExitCode)" | Set-Content screens/SCREENSHOT-CONTEXT.txt
+        "Actual unmodified JMJ 1.0.0 MSI, source cf6d8e1b5458cff32ccf45915f621936dd947ee7. Windows Server 2022 test runner. Polish UI selected in local configuration. Application and service stopped and MSI uninstalled before upload. ID/password edit rectangles or the entire surrounding credential region located by the two source-defined blue bars; fallback: the entire left pane, were irreversibly masked in memory before saving; no unredacted screenshot is uploaded. This is a GUI capture, not a two-computer session test. Uninstall exit: $($p.ExitCode)" | Set-Content screens/SCREENSHOT-CONTEXT.txt
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
         name: JMJ-1.0.0-actual-windows-screens
