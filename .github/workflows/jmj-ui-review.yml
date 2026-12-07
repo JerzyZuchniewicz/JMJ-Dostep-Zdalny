@@ -62,10 +62,10 @@ jobs:
         # Flutter enables its accessibility tree when the client accessible object is requested.
         $iid = [Guid]'618736E0-3C3D-11CF-810C-00AA00389B71'
         $accessible = $null
-        [JmjScreen]::AccessibleObjectFromWindow($h,0xFFFFFFFC,[ref]$iid,[ref]$accessible) | Out-Null
+        [JmjScreen]::AccessibleObjectFromWindow($h,4294967292,[ref]$iid,[ref]$accessible) | Out-Null
         $child = [JmjScreen]::GetWindow($h,5)
         if ($child -ne [IntPtr]::Zero) {
-          [JmjScreen]::AccessibleObjectFromWindow($child,0xFFFFFFFC,[ref]$iid,[ref]$accessible) | Out-Null
+          [JmjScreen]::AccessibleObjectFromWindow($child,4294967292,[ref]$iid,[ref]$accessible) | Out-Null
         }
         Start-Sleep -Seconds 5
         [JmjScreen]::ShowWindow($h,9) | Out-Null
