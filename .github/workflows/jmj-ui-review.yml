@@ -1,0 +1,85 @@
+name: JMJ actual Windows screens
+'on':
+  push:
+    branches: [jmj-ui-review]
+    paths: [.github/workflows/jmj-ui-review.yml]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: JMJ-Dostep-Zdalny-1.0.0-windows-x64
+        run-id: 47822408992
+        github-token: ${{ github.token }}
+        path: release
+    - name: Run delivered MSI and capture actual desktop
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        New-Item -ItemType Directory -Force screens | Out-Null
+        $msi = (Resolve-Path 'release/JMJ-Dostep-Zdalny-1.0.0-x86_64.msi').Path
+        if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne 'b2f7810a3dd8cb5dc7a3de55836059b102cc248d56544c500426e5f4698cf88d') { throw 'MSI hash mismatch' }
+        $info = Get-Content release/SOURCE-INFO.json | ConvertFrom-Json
+        Copy-Item release/SOURCE-INFO.json screens/
+        $p = Start-Process msiexec -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart') -PassThru -Wait
+        if ($p.ExitCode -notin @(0,3010)) { throw "Install failed: $($p.ExitCode)" }
+        $configDir = Join-Path $env:APPDATA 'JMJ Dostęp Zdalny/config'
+        New-Item -ItemType Directory -Force $configDir | Out-Null
+        "[options]`nlang = 'pl'`n" | Set-Content -Encoding utf8 (Join-Path $configDir 'JMJ Dostęp Zdalny_local.toml')
+        Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+        Add-Type @'
+        using System;
+        using System.Runtime.InteropServices;
+        public static class JmjScreen {
+          [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+          [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+          [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int height, bool repaint);
+          [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+          [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+          [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+          public struct RECT { public int Left, Top, Right, Bottom; }
+        }
+        '@
+        [JmjScreen]::SetProcessDPIAware() | Out-Null
+        $exe = Join-Path $env:ProgramFiles 'JMJ Dostęp Zdalny/JMJ Dostęp Zdalny.exe'
+        Start-Process -FilePath $exe | Out-Null
+        Start-Sleep -Seconds 20
+        $app = Get-Process | Where-Object { $_.MainWindowTitle -like '*JMJ*' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+        if (-not $app) { Get-Process | Select-Object ProcessName,MainWindowTitle; throw 'No JMJ window' }
+        $h = $app.MainWindowHandle
+        [JmjScreen]::ShowWindow($h,9) | Out-Null
+        [JmjScreen]::SetForegroundWindow($h) | Out-Null
+        function Capture($name) {
+          Start-Sleep -Seconds 3
+          $r = New-Object JmjScreen+RECT
+          [JmjScreen]::GetWindowRect($h,[ref]$r) | Out-Null
+          $bitmap = New-Object Drawing.Bitmap ($r.Right-$r.Left),($r.Bottom-$r.Top)
+          $g = [Drawing.Graphics]::FromImage($bitmap)
+          $g.CopyFromScreen($r.Left,$r.Top,0,0,$bitmap.Size)
+          # Fail-closed privacy mask: no pixels from the ID/password pane leave the runner.
+          # The unchanged source uses a 200-DIP left pane; 320 DIPs also cover borders/navigation.
+          $maskWidth = [Math]::Min($bitmap.Width,[int][Math]::Ceiling(320 * [JmjScreen]::GetDpiForWindow($h) / 96.0))
+          $g.FillRectangle([Drawing.Brushes]::LightGray,0,0,$maskWidth,$bitmap.Height)
+          $g.DrawString('Panel danych dostępu zasłonięty',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,8,90)
+          $bitmap.Save((Join-Path (Resolve-Path screens) $name),[Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose(); $bitmap.Dispose()
+        }
+        Capture '01-first-open-pl.png'
+        [JmjScreen]::MoveWindow($h,20,20,1000,700,$true) | Out-Null
+        Capture '02-home-1000x700-pl.png'
+        Get-Process | Where-Object { $_.ProcessName -like '*JMJ*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+        Stop-Service -Name 'JMJ Dostęp Zdalny' -Force
+        $p = Start-Process msiexec -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -PassThru -Wait
+        "Actual unmodified JMJ 1.0.0 MSI, source cf6d8e1b5458cff32ccf45915f621936dd947ee7. Windows Server 2022 test runner. Polish UI selected in local configuration. Application and service stopped and MSI uninstalled before upload. The entire left 320-DIP area was irreversibly masked in memory before any image was saved; no unredacted screenshot is uploaded. This is a GUI capture, not a two-computer session test. Uninstall exit: $($p.ExitCode)" | Set-Content screens/SCREENSHOT-CONTEXT.txt
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: JMJ-1.0.0-actual-windows-screens
+        path: screens/
+        if-no-files-found: error
+        retention-days: 7
