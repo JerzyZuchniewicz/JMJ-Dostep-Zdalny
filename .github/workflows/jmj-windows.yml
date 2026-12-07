@@ -13,6 +13,9 @@ concurrency:
   group: jmj-windows-${{ github.ref }}
   cancel-in-progress: false
 env:
+  # Windows runners otherwise encode Python output as cp1252, which rejects "ę".
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
   SCITER_RUST_VERSION: '1.75'
   LLVM_VERSION: 15.0.6
   FLUTTER_VERSION: 3.24.5
