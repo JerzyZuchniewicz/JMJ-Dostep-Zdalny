@@ -14,8 +14,8 @@ jobs:
     steps:
     - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
       with:
-        name: JMJ-Dostep-Zdalny-1.0.0-windows-x64
-        run-id: 47822408992
+        name: JMJ-Dostep-Zdalny-1.0.1-windows-x64
+        run-id: 47872621418
         github-token: ${{ github.token }}
         path: release
     - name: Run delivered MSI and capture actual desktop
@@ -23,8 +23,8 @@ jobs:
       run: |
         $ErrorActionPreference = 'Stop'
         New-Item -ItemType Directory -Force screens | Out-Null
-        $msi = (Resolve-Path 'release/JMJ-Dostep-Zdalny-1.0.0-x86_64.msi').Path
-        if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne 'b2f7810a3dd8cb5dc7a3de55836059b102cc248d56544c500426e5f4698cf88d') { throw 'MSI hash mismatch' }
+        $msi = (Resolve-Path 'release/JMJ-Dostep-Zdalny-1.0.1-x86_64.msi').Path
+        if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne '8dd8575cb9101c967c3c5ece4a2cad7bc7a075e832bd6e1e5a54101b41b5efcf') { throw 'MSI hash mismatch' }
         $info = Get-Content release/SOURCE-INFO.json | ConvertFrom-Json
         Copy-Item release/SOURCE-INFO.json screens/
         $p = Start-Process msiexec -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart') -PassThru -Wait
@@ -67,81 +67,52 @@ jobs:
           $g = [Drawing.Graphics]::FromImage($bitmap)
           $g.CopyFromScreen($r.Left,$r.Top,0,0,$bitmap.Size)
           $scale = [JmjScreen]::GetDpiForWindow($h) / 96.0
-          $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
-          $controls = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
-          $editRects = @()
-          $geometry = @()
-          foreach ($control in $controls) {
-            $b = $control.Current.BoundingRectangle
-            $type = $control.Current.ControlType.ProgrammaticName
-            $geometry += "$type x=$($b.X-$r.Left) y=$($b.Y-$r.Top) w=$($b.Width) h=$($b.Height)"
-            if ($type -eq 'ControlType.Edit' -and $b.Width -gt 0 -and $b.Height -gt 0 -and ($b.X-$r.Left) -lt 200*$scale) { $editRects += $b }
-          }
-          $geometry | Set-Content (Join-Path (Resolve-Path screens) "$name.geometry.txt")
-          # Only show the access pane when both ID and password edit rectangles can be located.
-          # Otherwise redact the entire pane. Never save an unredacted frame.
-          if ($editRects.Count -ge 2) {
-            foreach ($b in $editRects) {
-              $x = [Math]::Max(0,[int]($b.X-$r.Left)-3)
-              $y = [Math]::Max(0,[int]($b.Y-$r.Top)-3)
-              $g.FillRectangle([Drawing.Brushes]::LightGray,$x,$y,[int]$b.Width+6,[int]$b.Height+6)
-              $g.DrawString('[zasłonięte]',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,$x+3,$y+5)
-            }
-          } else {
-            $maskWidth = [Math]::Min($bitmap.Width,[int][Math]::Ceiling(208*$scale))
-            # The fixed release draws exactly two 2-DIP blue vertical bars beside ID/password.
-            # Locate both bars, then redact the whole surrounding credential area (including labels).
-            # Require the known 100% layout and two correctly sized/separated runs; otherwise hide all.
-            $bands = @()
-            if ($scale -eq 1) {
-              for ($x = 22; $x -le 42; $x++) {
-                $runs = @(); $start = -1
-                for ($y = 35; $y -lt [Math]::Min(550,$bitmap.Height); $y++) {
-                  $c = $bitmap.GetPixel($x,$y)
-                  $blue = $c.R -lt 5 -and $c.G -ge 108 -and $c.G -le 118 -and $c.B -gt 250
-                  if ($blue -and $start -lt 0) { $start = $y }
-                  if (-not $blue -and $start -ge 0) {
-                    if ($y-$start -ge 40 -and $y-$start -le 70) { $runs += ,@($start,$y) }
-                    $start = -1
-                  }
-                }
-                if ($runs.Count -eq 2 -and $runs[1][0]-$runs[0][1] -ge 5 -and $runs[1][0]-$runs[0][1] -le 45) {
-                  $bands = $runs
-                  break
+          # Find the two source-defined blue bars anywhere across the centered pane.
+          # Fail closed on receiving screens; never write a raw frame.
+          $bands = @()
+          if ($scale -eq 1) {
+            for ($x = 20; $x -lt $bitmap.Width-20; $x++) {
+              $runs = @(); $start = -1
+              for ($y = 90; $y -lt $bitmap.Height-30; $y++) {
+                $c = $bitmap.GetPixel($x,$y)
+                $blue = $c.R -lt 5 -and $c.G -ge 108 -and $c.G -le 118 -and $c.B -gt 250
+                if ($blue -and $start -lt 0) { $start = $y }
+                if (-not $blue -and $start -ge 0) {
+                  if ($y-$start -ge 40 -and $y-$start -le 100) { $runs += ,@($start,$y) }
+                  $start = -1
                 }
               }
+              if ($runs.Count -eq 2) { $bands = $runs; break }
             }
-            if ($bands.Count -eq 2) {
-              $top = [Math]::Max(0,$bands[0][0]-15)
-              $bottom = [Math]::Min($bitmap.Height,$bands[1][1]+30)
-              $g.FillRectangle([Drawing.Brushes]::LightGray,0,$top,$maskWidth,($bottom-$top))
-              $g.DrawString('ID i hasło zasłonięte',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,20,($top+30))
-              "Credential region masked: y=$top..$bottom" | Add-Content (Join-Path (Resolve-Path screens) "$name.geometry.txt")
-            } else {
-              $g.FillRectangle([Drawing.Brushes]::LightGray,0,0,$maskWidth,$bitmap.Height)
-              $g.DrawString('Dane dostępu zasłonięte',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,8,90)
-            }
+          }
+          if ($bands.Count -eq 2) {
+            $script:CredentialsLocated = $true
+            $top = [Math]::Max(0,$bands[0][0]-10)
+            $bottom = [Math]::Min($bitmap.Height,$bands[1][1]+25)
+            $g.FillRectangle([Drawing.Brushes]::LightGray,0,$top,$bitmap.Width,($bottom-$top))
+            $g.DrawString('ID i hasło zasłonięte',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,30,($top+30))
+          } elseif (-not ($name -like '*assisting*' -and $script:CredentialsLocated -and $scale -eq 1)) {
+            $g.FillRectangle([Drawing.Brushes]::LightGray,0,90,$bitmap.Width,($bitmap.Height-90))
           }
           $bitmap.Save((Join-Path (Resolve-Path screens) $name),[Drawing.Imaging.ImageFormat]::Png)
           $g.Dispose(); $bitmap.Dispose()
         }
-        Capture '01-first-open-pl.png'
+        Capture '01-receiving-pl.png'
         [JmjScreen]::MoveWindow($h,20,20,1000,700,$true) | Out-Null
-        Capture '02-home-1000x700-pl.png'
+        Capture '02-receiving-1000x700-pl.png'
         $r = New-Object JmjScreen+RECT
         [JmjScreen]::GetWindowRect($h,[ref]$r) | Out-Null
-        [JmjScreen]::SetCursorPos($r.Left+897,$r.Top+14) | Out-Null
+        [JmjScreen]::SetCursorPos($r.Left+580,$r.Top+60) | Out-Null
         [JmjScreen]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
         [JmjScreen]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
-        Start-Sleep -Seconds 3
-        Capture '03-settings-pl.png'
+        Capture '03-assisting-pl.png'
         Get-Process | Where-Object { $_.ProcessName -like '*JMJ*' } | Stop-Process -Force -ErrorAction SilentlyContinue
         Stop-Service -Name 'JMJ Dostęp Zdalny' -Force
         $p = Start-Process msiexec -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -PassThru -Wait
-        "Actual unmodified JMJ 1.0.0 MSI, source cf6d8e1b5458cff32ccf45915f621936dd947ee7. Windows Server 2022 test runner. Polish UI selected in local configuration. Application and service stopped and MSI uninstalled before upload. ID/password edit rectangles or the entire surrounding credential region located by the two source-defined blue bars; fallback: the entire left pane, were irreversibly masked in memory before saving; no unredacted screenshot is uploaded. This is a GUI capture, not a two-computer session test. Uninstall exit: $($p.ExitCode)" | Set-Content screens/SCREENSHOT-CONTEXT.txt
+        "Actual unmodified JMJ 1.0.1 MSI, source 8160ddf7d25d65db5f461553261a4d336a4c533d. Windows Server 2022 test runner. Polish UI selected in local configuration. Application and service stopped and MSI uninstalled before upload. Centered ID/password region located by the two source-defined blue bars and masked across the full width in memory before saving. Unknown receiving layout is fully masked below the role selector. Assisting screen follows the role click after confirming the receiving credential bars. No raw receiving frame is saved. This is a GUI capture, not a two-computer session test. Uninstall exit: $($p.ExitCode)" | Set-Content screens/SCREENSHOT-CONTEXT.txt
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
-        name: JMJ-1.0.0-actual-windows-screens
+        name: JMJ-1.0.1-actual-windows-screens
         path: screens/
         if-no-files-found: error
         retention-days: 7
