@@ -25,6 +25,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/jmj_source_link.dart';
+import '../widgets/jmj_home.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -60,6 +61,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
+    if (isWindows && !isIncomingOnly && !bind.isOutgoingOnly()) {
+      return _buildBlock(
+        child: JmjHome(
+          receiving: buildLeftPane(context),
+          assisting: const ConnectionPage(showStatus: false),
+          footer: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [OnlineStatusWidget(), JmjSourceLink(compact: true)],
+          ),
+        ),
+      );
+    }
     return _buildBlock(
         child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,7 +104,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         child: loadLogo(),
       ),
       if (isWindows) const Center(child: Text('JMJ Dostęp Zdalny')),
-      if (isWindows) const Center(child: JmjSourceLink()),
+      if (isWindows && (isIncomingOnly || isOutgoingOnly))
+        const Center(child: JmjSourceLink(compact: true)),
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
@@ -132,20 +146,27 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return ChangeNotifierProvider.value(
       value: gFFI.serverModel,
       child: Container(
-        width: isIncomingOnly ? 280.0 : 200.0,
+        width: isWindows && !isIncomingOnly ? 360.0 : (isIncomingOnly ? 280.0 : 200.0),
         color: Theme.of(context).colorScheme.background,
         child: Stack(
           children: [
             Column(
               children: [
-                SingleChildScrollView(
+                if (isWindows && !isIncomingOnly)
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: _leftPaneScrollController,
+                      child: Column(key: _childKey, children: children),
+                    ),
+                  )
+                else SingleChildScrollView(
                   controller: _leftPaneScrollController,
                   child: Column(
                     key: _childKey,
                     children: children,
                   ),
                 ),
-                Expanded(child: Container())
+                if (!isWindows || isIncomingOnly) Expanded(child: Container())
               ],
             ),
             if (isOutgoingOnly)
@@ -192,7 +213,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final model = gFFI.serverModel;
     return Container(
       margin: const EdgeInsets.only(left: 20, right: 11),
-      height: 57,
+      height: isWindows ? 86 : 57,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
@@ -214,7 +235,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          translate("ID"),
+                          isWindows ? 'Twój numer (ID)' : translate("ID"),
                           style: TextStyle(
                               fontSize: 14,
                               color: Theme.of(context)
@@ -223,7 +244,24 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   ?.color
                                   ?.withOpacity(0.5)),
                         ).marginOnly(top: 5),
-                        buildPopupMenu(context)
+                        if (isWindows)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Tooltip(
+                                message: 'Kopiuj numer',
+                                child: InkWell(
+                                  onTap: () {
+                                    Clipboard.setData(ClipboardData(text: model.serverId.text));
+                                    showToast(translate('Copied'));
+                                  },
+                                  child: const Icon(Icons.copy, size: 20),
+                                ),
+                              ),
+                              buildPopupMenu(context),
+                            ],
+                          )
+                        else buildPopupMenu(context)
                       ],
                     ),
                   ),
@@ -242,7 +280,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           contentPadding: EdgeInsets.only(top: 10, bottom: 10),
                         ),
                         style: TextStyle(
-                          fontSize: 22,
+                          fontSize: isWindows ? 28 : 22,
                         ),
                       ).workaroundFreezeLinuxMint(),
                     ),
@@ -339,10 +377,19 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                               contentPadding:
                                   EdgeInsets.only(top: 14, bottom: 10),
                             ),
-                            style: TextStyle(fontSize: 15),
+                            style: TextStyle(fontSize: isWindows ? 24 : 15),
                           ).workaroundFreezeLinuxMint(),
                         ),
                       ),
+                      if (isWindows && showOneTime)
+                        IconButton(
+                          tooltip: 'Kopiuj hasło',
+                          icon: const Icon(Icons.copy, size: 20),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: model.serverPasswd.text));
+                            showToast(translate('Copied'));
+                          },
+                        ),
                       if (showOneTime)
                         AnimatedRotationWidget(
                           onPressed: () => bind.mainUpdateTemporaryPassword(),
@@ -404,7 +451,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    translate("Your Desktop"),
+                    isWindows ? 'Pomoc serwisanta JMJ' : translate("Your Desktop"),
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -415,7 +462,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           ),
           if (!isOutgoingOnly)
             Text(
-              translate("desk_tip"),
+              isWindows
+                  ? 'Przekaż serwisantowi JMJ poniższy numer i jednorazowe hasło.'
+                  : translate("desk_tip"),
               overflow: TextOverflow.clip,
               style: Theme.of(context).textTheme.bodySmall,
             ),

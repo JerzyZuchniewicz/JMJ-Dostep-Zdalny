@@ -19,7 +19,7 @@ def build_info(repository, commit):
         raise ValueError("A full Git commit is required")
     return {
         "product": "JMJ Dostęp Zdalny",
-        "jmj_version": "1.0.0",
+        "jmj_version": "1.0.1",
         "rustdesk_version": "1.5.4",
         "upstream_commit": "244a2dc3e66453747902824b618f5a73dfd17d80",
         "repository": repository,
@@ -47,17 +47,17 @@ def prepare(info):
     (ROOT / "flutter/lib/jmj_build_info.dart").write_text(
         "// Generated for the exact release commit.\n"
         f"const jmjSourceUrl = '{url}';\n"
-        "const jmjReleaseLabel = 'JMJ 1.0.0 — RustDesk 1.5.4';\n",
+        "const jmjReleaseLabel = 'JMJ 1.0.1 — RustDesk 1.5.4';\n",
         encoding="utf-8",
     )
     notice = (
-        "JMJ Dostęp Zdalny 1.0.0\n"
+        "JMJ Dostęp Zdalny 1.0.1\n"
         "Zmodyfikowane wydanie RustDesk 1.5.4. Zmiany JMJ: 7 grudnia 2026.\n"
         "Copyright © 2026 Purslane Tech Pte. Ltd. and RustDesk contributors.\n"
         "Branding i pakowanie JMJ: JMJ Sp. z o.o.\n"
         "Licencja: GNU Affero General Public License, version 3.\n\n"
         f"Kod źródłowy dokładnie tej wersji, wraz ze skryptami budowy:\n{url}\n"
-        "Kompletny pakiet źródeł: JMJ-Dostep-Zdalny-1.0.0-source.tar.gz.\n"
+        "Kompletny pakiet źródeł: JMJ-Dostep-Zdalny-1.0.1-source.tar.gz.\n"
         "Dostęp do źródeł jest bezpłatny. Pełny tekst licencji: plik LICENCE.\n\n"
         "Pierwsze wydanie korzysta z publicznych serwerów projektu RustDesk.\n"
         "Serwer ALPLAST i przełącznik profili są planowane w kolejnym etapie.\n"

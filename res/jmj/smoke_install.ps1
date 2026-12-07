@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$msi = (Resolve-Path './jmj-release/JMJ-Dostep-Zdalny-1.0.0-x86_64.msi').Path
+$msi = (Resolve-Path './jmj-release/JMJ-Dostep-Zdalny-1.0.1-x86_64.msi').Path
 $installLog = Join-Path (Resolve-Path './jmj-release').Path 'msi-install.log'
 $uninstallLog = Join-Path (Resolve-Path './jmj-release').Path 'msi-uninstall.log'
 $exe = Join-Path $env:ProgramFiles 'JMJ Dostęp Zdalny/JMJ Dostęp Zdalny.exe'

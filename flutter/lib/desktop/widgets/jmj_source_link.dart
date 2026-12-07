@@ -5,12 +5,20 @@ import 'package:url_launcher/url_launcher_string.dart';
 import '../../jmj_build_info.dart';
 
 class JmjSourceLink extends StatelessWidget {
-  const JmjSourceLink({super.key});
+  const JmjSourceLink({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     if (jmjSourceUrl.isEmpty) return const SizedBox.shrink();
     return TextButton(
+      style: compact
+          ? TextButton.styleFrom(
+              foregroundColor: Theme.of(context).textTheme.bodySmall?.color,
+              textStyle: const TextStyle(fontSize: 11),
+            )
+          : null,
       onPressed: () async {
         var opened = false;
         try {

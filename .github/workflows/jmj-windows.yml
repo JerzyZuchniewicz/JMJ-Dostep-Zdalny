@@ -94,6 +94,15 @@ jobs:
     - name: Get Flutter packages (lockfile enforced)
       working-directory: flutter
       run: flutter pub get --enforce-lockfile
+    - name: Analyze JMJ Flutter additions
+      working-directory: flutter
+      run: flutter analyze --no-fatal-infos lib/desktop/widgets/jmj_source_link.dart lib/desktop/widgets/jmj_home.dart test/jmj_home_test.dart
+    - name: Check modified desktop integration
+      working-directory: flutter
+      run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/desktop/pages/desktop_home_page.dart lib/desktop/pages/connection_page.dart lib/common/widgets/peers_view.dart
+    - name: Test JMJ help roles and file transfer controls
+      working-directory: flutter
+      run: flutter test test/jmj_home_test.dart
     - name: Install Rust toolchain
       uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
       with:
@@ -132,13 +141,10 @@ jobs:
         JMJ_REPOSITORY: ${{ github.repository }}
         JMJ_COMMIT: ${{ github.sha }}
       run: |-
-        python res/jmj/prepare_release.py --repository "$env:JMJ_REPOSITORY" --commit "$env:JMJ_COMMIT" --archive jmj-release/JMJ-Dostep-Zdalny-1.0.0-source.tar.gz
+        python res/jmj/prepare_release.py --repository "$env:JMJ_REPOSITORY" --commit "$env:JMJ_COMMIT" --archive jmj-release/JMJ-Dostep-Zdalny-1.0.1-source.tar.gz
         if ($LASTEXITCODE -ne 0) { throw "JMJ source preparation failed" }
     - name: Validate JMJ packaging scripts
       run: python -m unittest discover -s res/jmj -p "test_*.py"
-    - name: Analyze JMJ Flutter additions
-      working-directory: flutter
-      run: flutter analyze --no-fatal-infos lib/desktop/widgets/jmj_source_link.dart
     - name: Build rustdesk
       run: |
         # Windows: build RustDesk
@@ -225,8 +231,8 @@ jobs:
         pip3 install -r requirements.txt
         python3 ./generate.py -f ../../rustdesk/ -o . -e "../../rustdesk/JMJ Dostęp Zdalny.exe"
         popd
-        cp ./target/release/rustdesk-portable-packer.exe ./jmj-release/JMJ-Dostep-Zdalny-1.0.0-x86_64-install.exe
-        cp ./target/release/rustdesk-portable-packer.exe ./jmj-release/JMJ-Dostep-Zdalny-1.0.0-x86_64-portable.exe
+        cp ./target/release/rustdesk-portable-packer.exe ./jmj-release/JMJ-Dostep-Zdalny-1.0.1-x86_64-install.exe
+        cp ./target/release/rustdesk-portable-packer.exe ./jmj-release/JMJ-Dostep-Zdalny-1.0.1-x86_64-portable.exe
     - name: Add MSBuild to PATH
       uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
       with:
@@ -234,7 +240,7 @@ jobs:
     - name: Build msi
       run: |
         Push-Location ./res/msi
-        python preprocess.py --arp --app-name "JMJ Dostęp Zdalny" --manufacturer "JMJ Sp. z o.o." --revision-version 1 -d ../../rustdesk
+        python preprocess.py --arp --app-name "JMJ Dostęp Zdalny" --manufacturer "JMJ Sp. z o.o." --revision-version 2 -d ../../rustdesk
         if ($LASTEXITCODE -ne 0) { throw 'MSI preprocessing failed' }
         nuget restore msi.sln
         if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed' }
@@ -242,7 +248,7 @@ jobs:
         if ($LASTEXITCODE -ne 0) { throw 'MSI build failed' }
         $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
         if (-not $msi) { throw 'MSI package not found' }
-        Move-Item -LiteralPath $msi.FullName -Destination ../../jmj-release/JMJ-Dostep-Zdalny-1.0.0-x86_64.msi
+        Move-Item -LiteralPath $msi.FullName -Destination ../../jmj-release/JMJ-Dostep-Zdalny-1.0.1-x86_64.msi
         Pop-Location
       shell: pwsh
     - name: Test MSI installation and uninstall
@@ -259,7 +265,7 @@ jobs:
     - name: Upload JMJ installers and matching sources
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
-        name: JMJ-Dostep-Zdalny-1.0.0-windows-x64
+        name: JMJ-Dostep-Zdalny-1.0.1-windows-x64
         path: jmj-release/
         if-no-files-found: error
         retention-days: 30

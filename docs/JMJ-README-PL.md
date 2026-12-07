@@ -1,4 +1,4 @@
-# JMJ Dostęp Zdalny — pierwsze wydanie
+# JMJ Dostęp Zdalny 1.0.1 — wydanie do testów
 
 Zmodyfikowany RustDesk 1.5.4 dla Windows x64, pod nazwą JMJ. Pierwszy etap
 korzysta z domyślnych publicznych serwerów projektu RustDesk. Nie wymaga
@@ -7,10 +7,10 @@ profilów należą do kolejnego etapu.
 
 ## Uruchomienie u klienta
 
-1. Do pomocy jednorazowej uruchom plik `JMJ-Dostep-Zdalny-1.0.0-x86_64-portable.exe`.
-2. Poczekaj na gotowość połączenia. Przekaż serwisantowi JMJ swój identyfikator
+1. Do pomocy jednorazowej uruchom plik `JMJ-Dostep-Zdalny-1.0.1-x86_64-portable.exe`.
+2. Na otwartym widoku „Otrzymuję pomoc” poczekaj na gotowość połączenia. Przekaż serwisantowi JMJ swój identyfikator
    i jednorazowe hasło albo zaakceptuj jego prośbę o dostęp w programie.
-3. Na drugim komputerze serwisant wpisuje ten identyfikator i łączy się.
+3. Na drugim komputerze serwisant wybiera „Udzielam pomocy”, wpisuje ten identyfikator i naciska „Połącz”.
 4. Po pomocy rozłącz połączenie. Program zachowuje mechanizmy zgody,
    uwierzytelniania i szyfrowania RustDesk.
 
@@ -21,12 +21,54 @@ stałego hasła ani nie udziela zdalnego dostępu bez uwierzytelnienia.
 Wersja JMJ używa własnej nazwy usługi, katalogu i ustawień. Nie przejmuje
 zapisanych połączeń ani haseł istniejącej instalacji RustDesk.
 
+## Przesyłanie plików i schowek: serwisant → klient
+
+- W widoku „Udzielam pomocy” wpisz numer klienta i wybierz „Prześlij pliki”.
+  Otworzy się istniejący menedżer plików RustDesk, po uwierzytelnieniu lub zgodzie klienta.
+  Wskaż plik po stronie lokalnej, katalog po stronie klienta i wyślij plik.
+- W aktywnej sesji pulpitu skopiuj tekst na komputerze serwisanta (Ctrl+C),
+  kliknij miejsce docelowe na pulpicie klienta i wklej (Ctrl+V).
+- Na Windows można też skopiować plik w Eksploratorze serwisanta i wkleić go
+  do otwartego katalogu w Eksploratorze klienta. Duże pliki wygodniej przesyłać
+  menedżerem plików, który pokazuje postęp.
+
+Wykorzystano mechanizmy RustDesk bez zmian protokołu. Schowek tekstowy,
+uprawnienie transferu plików i kopiowanie plików przez schowek są domyślnie
+dostępne w czystej konfiguracji; zapisane ograniczenia użytkownika i cofnięcie
+uprawnień przez klienta pozostają skuteczne. Nie wymuszamy dostępu po jego odmowie.
+Wymagany kierunek serwisant → klient nie oznacza nowej blokady kierunku odwrotnego.
+
+Test odbiorczy na dwóch komputerach w różnych sieciach jest nadal wymagany:
+
+1. Połącz się przez publiczne serwery, potwierdzając zgodę/hasło oraz sterowanie myszą i klawiaturą.
+2. Skopiuj u serwisanta tekst „JMJ — próba schowka: zażółć gęślą jaźń 123”
+   i wklej go w Notatniku klienta; porównaj cały tekst.
+3. Prześlij mały plik przez „Prześlij pliki”, a drugi przez Ctrl+C/Ctrl+V
+   pomiędzy Eksploratorami. Porównaj SHA256 oryginału i kopii
+   (PowerShell: Get-FileHash -Algorithm SHA256 <ścieżka>).
+4. Cofnij u klienta uprawnienia schowka/plików i sprawdź, czy operacje zostają
+   zablokowane; przywróć je za zgodą klienta i sprawdź ponownie.
+5. Zakończ sesję i potwierdź utratę sterowania oraz brak dalszej synchronizacji schowka.
+
+Sama kompilacja ani testy jednostkowe nie potwierdzają wykonania tych pięciu kroków.
+
+## Zmiany 1.0.1
+
+Domyślny widok „Otrzymuję pomoc” pokazuje dane klienta; „Udzielam pomocy”
+udostępnia łączenie, przycisk przesyłania plików i historię. Powiększono numer
+i hasło, dodano przyciski ich kopiowania. Odnośnik źródeł i AGPL przeniesiono
+do stopki. Z ekranu Windows usunięto zachętę do własnego serwera, a pustą
+historię opisuje „Brak ostatnich połączeń”. W małym oknie widoki można przewijać.
+Zmiany dotyczą interfejsu Windows; mechanizmy zgody, uwierzytelniania,
+schowka i przesyłania plików pozostają upstream. MSI ma wersję 1.5.4.2,
+wersja produktu JMJ to 1.0.1, a baza RustDesk pozostaje 1.5.4.
+
 ## Co publikujemy
 
 Przy wydaniu dla klientów publikujemy pliki instalacyjne wraz z:
 
 - `SHA256SUMS.txt` — sumy kontrolne plików;
-- `JMJ-Dostep-Zdalny-1.0.0-source.tar.gz` — kompletny pakiet źródeł,
+- `JMJ-Dostep-Zdalny-1.0.1-source.tar.gz` — kompletny pakiet źródeł,
   obejmujący również przypięty podmoduł `hbb_common`;
 - `SOURCE-INFO.json`, `ZRODLA-I-LICENCJA.txt` i `LICENCE`.
 
@@ -47,7 +89,7 @@ można dodać do procesu wydawania osobno.
    `244a2dc3e66453747902824b618f5a73dfd17d80`.
 3. Włącz GitHub Actions w forku i uruchom workflow `JMJ Windows v1 — public servers`
    na gałęzi `jmj-v1`. Dodanie gałęzi również uruchamia ten workflow.
-4. Pobierz artefakt `JMJ-Dostep-Zdalny-1.0.0-windows-x64` z udanego uruchomienia.
+4. Pobierz artefakt `JMJ-Dostep-Zdalny-1.0.1-windows-x64` z udanego uruchomienia.
 
 Workflow `.github/workflows/jmj-windows.yml` adaptuje oficjalny job Windows z
 `flutter-build.yml`: zachowuje przypięte wersje Rust/Flutter/vcpkg, kontrolę

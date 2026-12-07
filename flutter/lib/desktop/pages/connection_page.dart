@@ -20,6 +20,7 @@ import '../../common/widgets/peer_tab_page.dart';
 import '../../common/widgets/autocomplete.dart';
 import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
+import '../widgets/jmj_home.dart';
 
 class OnlineStatusWidget extends StatefulWidget {
   const OnlineStatusWidget({Key? key, this.onSvcStatusChanged})
@@ -133,7 +134,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
             if (!isIncomingOnly) startServiceWidget(),
             // ready && public
             // No need to show the guide if is custom client.
-            if (!isIncomingOnly) setupServerWidget(),
+            if (!isIncomingOnly && !isWindows) setupServerWidget(),
           ],
         );
 
@@ -189,7 +190,9 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
 /// Connection page for connecting to a remote peer.
 class ConnectionPage extends StatefulWidget {
-  const ConnectionPage({Key? key}) : super(key: key);
+  const ConnectionPage({Key? key, this.showStatus = true}) : super(key: key);
+
+  final bool showStatus;
 
   @override
   State<ConnectionPage> createState() => _ConnectionPageState();
@@ -319,8 +322,8 @@ class _ConnectionPageState extends State<ConnectionPage>
             Expanded(child: PeerTabPage()),
           ],
         ).paddingOnly(left: 12.0)),
-        if (!isOutgoingOnly) const Divider(height: 1),
-        if (!isOutgoingOnly) OnlineStatusWidget()
+        if (!isOutgoingOnly && widget.showStatus) const Divider(height: 1),
+        if (!isOutgoingOnly && widget.showStatus) OnlineStatusWidget()
       ],
     );
   }
@@ -385,7 +388,11 @@ class _ConnectionPageState extends State<ConnectionPage>
       child: Ink(
         child: Column(
           children: [
-            getConnectionPageTitle(context, false).marginOnly(bottom: 15),
+            (isWindows
+                    ? Text('Połącz z klientem',
+                        style: Theme.of(context).textTheme.titleLarge)
+                    : getConnectionPageTitle(context, false))
+                .marginOnly(bottom: 15),
             Row(
               children: [
                 Expanded(
@@ -654,6 +661,13 @@ class _ConnectionPageState extends State<ConnectionPage>
                 ),
               ]),
             ),
+            if (isWindows)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: JmjTransferActions(
+                  onTransfer: () => onConnect(isFileTransfer: true),
+                ),
+              ),
           ],
         ),
       ),
