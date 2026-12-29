@@ -144,6 +144,10 @@ pub fn core_main() -> Option<CoreMainAction> {
         base::platform::windows::start_cpu_performance_monitor();
     }
     #[cfg(feature = "flutter")]
+    if _is_flutter_invoke_new_connection && crate::jmj::receive_only() {
+        return None;
+    }
+    #[cfg(feature = "flutter")]
     if _is_flutter_invoke_new_connection {
         return core_main_invoke_new_connection(std::env::args()).map(CoreMainAction::StartUi);
     }
@@ -163,6 +167,17 @@ pub fn core_main() -> Option<CoreMainAction> {
         flutter_args.retain(|arg| arg != "--install");
     }
     if args.len() > 0 {
+        if args[0] == "--jmj-edition" {
+            let role = if crate::jmj::receive_only() && config::is_incoming_only() {
+                "Klient"
+            } else if !crate::jmj::receive_only() && !config::is_incoming_only() {
+                "Serwis"
+            } else {
+                "Invalid"
+            };
+            println!("{}", role);
+            return None;
+        }
         if args[0] == "--version" {
             println!("{}", crate::VERSION);
             return None;

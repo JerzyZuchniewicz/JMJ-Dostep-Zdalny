@@ -42,7 +42,7 @@ class JmjSourceLink extends StatelessWidget {
           );
         }
       },
-      child: const Text('Kod źródłowy tej wersji · AGPL-3.0'),
+      child: const Text('Licencja i kod źródłowy · AGPL-3.0'),
     );
   }
 }

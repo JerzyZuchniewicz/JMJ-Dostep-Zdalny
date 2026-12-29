@@ -1,12 +1,12 @@
 # Adapted from flutter-build.yml at RustDesk 1.5.4 (244a2dc3e66453747902824b618f5a73dfd17d80).
 # Keeps its Windows x64 toolchain, dependencies, engine checks, tests, EXE and MSI packagers.
 # No vendor signing service, no automatic publication, no private server configuration.
-name: JMJ Windows v1 — public servers
+name: JMJ 1.0.3 Windows
 'on':
   workflow_dispatch: {}
   push:
     branches:
-    - jmj-v1
+    - jmj-103-windows
 permissions:
   contents: read
 concurrency:
@@ -37,7 +37,9 @@ jobs:
       platform: x64
       target_version: Windows10
   build-for-windows-flutter:
-    name: JMJ Windows x64
+    name: JMJ Windows x64 ${{ matrix.edition }}
+    env:
+      JMJ_EDITION: ${{ matrix.edition }}
     needs:
     - build-RustDeskTempTopMostWindow
     - generate-bridge
@@ -45,6 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        edition: [Klient, Serwis]
         job:
         - target: x86_64-pc-windows-msvc
           os: windows-2022
@@ -58,6 +61,12 @@ jobs:
       with:
         persist-credentials: false
         submodules: recursive
+    - name: Prepare JMJ source offer and AGPL license
+      shell: pwsh
+      run: |
+        python res/jmj/prepare_release.py --edition "$env:JMJ_EDITION" --archive jmj-release/JMJ-1.0.3-source.tar.gz
+        if ($LASTEXITCODE -ne 0) { throw "JMJ preparation failed" }
+        python -m unittest discover -s res/jmj -p "test_*.py"
     - name: Restore bridge files
       uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
       with:
@@ -96,11 +105,11 @@ jobs:
       run: flutter pub get --enforce-lockfile
     - name: Analyze JMJ Flutter additions
       working-directory: flutter
-      run: flutter analyze --no-fatal-infos lib/desktop/widgets/jmj_source_link.dart lib/desktop/widgets/jmj_home.dart test/jmj_home_test.dart
+      run: flutter analyze --no-fatal-infos lib/desktop/widgets/jmj_source_link.dart lib/desktop/widgets/jmj_home.dart lib/desktop/widgets/jmj_access.dart test/jmj_home_test.dart
     - name: Check modified desktop integration
       working-directory: flutter
-      run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/desktop/pages/desktop_home_page.dart lib/desktop/pages/connection_page.dart lib/common/widgets/peers_view.dart
-    - name: Test JMJ help roles and file transfer controls
+      run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/desktop/pages/desktop_home_page.dart lib/desktop/pages/desktop_setting_page.dart lib/desktop/pages/connection_page.dart lib/common/widgets/peers_view.dart
+    - name: Test JMJ help roles, file transfer and unattended access
       working-directory: flutter
       run: flutter test test/jmj_home_test.dart
     - name: Install Rust toolchain
@@ -135,16 +144,6 @@ jobs:
         fi
         head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log" || true
       shell: bash
-    - name: Prepare JMJ source offer and AGPL license
-      shell: pwsh
-      env:
-        JMJ_REPOSITORY: ${{ github.repository }}
-        JMJ_COMMIT: ${{ github.sha }}
-      run: |-
-        python res/jmj/prepare_release.py --repository "$env:JMJ_REPOSITORY" --commit "$env:JMJ_COMMIT" --archive jmj-release/JMJ-Dostep-Zdalny-1.0.1-source.tar.gz
-        if ($LASTEXITCODE -ne 0) { throw "JMJ source preparation failed" }
-    - name: Validate JMJ packaging scripts
-      run: python -m unittest discover -s res/jmj -p "test_*.py"
     - name: Build rustdesk
       run: |
         # Windows: build RustDesk
@@ -231,8 +230,8 @@ jobs:
         pip3 install -r requirements.txt
         python3 ./generate.py -f ../../rustdesk/ -o . -e "../../rustdesk/JMJ Dostęp Zdalny.exe"
         popd
-        cp ./target/release/rustdesk-portable-packer.exe ./jmj-release/JMJ-Dostep-Zdalny-1.0.1-x86_64-install.exe
-        cp ./target/release/rustdesk-portable-packer.exe ./jmj-release/JMJ-Dostep-Zdalny-1.0.1-x86_64-portable.exe
+        cp ./target/release/rustdesk-portable-packer.exe ./jmj-release/JMJ-${{ matrix.edition }}-1.0.3-x86_64-install.exe
+        cp ./target/release/rustdesk-portable-packer.exe ./jmj-release/JMJ-${{ matrix.edition }}-1.0.3-x86_64-portable.exe
     - name: Add MSBuild to PATH
       uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce
       with:
@@ -240,7 +239,7 @@ jobs:
     - name: Build msi
       run: |
         Push-Location ./res/msi
-        python preprocess.py --arp --app-name "JMJ Dostęp Zdalny" --manufacturer "JMJ Sp. z o.o." --revision-version 2 -d ../../rustdesk
+        python preprocess.py --arp --app-name "JMJ Dostęp Zdalny" --manufacturer "JMJ Sp. z o.o." --revision-version 4 -d ../../rustdesk
         if ($LASTEXITCODE -ne 0) { throw 'MSI preprocessing failed' }
         nuget restore msi.sln
         if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed' }
@@ -248,7 +247,7 @@ jobs:
         if ($LASTEXITCODE -ne 0) { throw 'MSI build failed' }
         $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
         if (-not $msi) { throw 'MSI package not found' }
-        Move-Item -LiteralPath $msi.FullName -Destination ../../jmj-release/JMJ-Dostep-Zdalny-1.0.1-x86_64.msi
+        Move-Item -LiteralPath $msi.FullName -Destination ../../jmj-release/JMJ-${{ matrix.edition }}-1.0.3-x86_64.msi
         Pop-Location
       shell: pwsh
     - name: Test MSI installation and uninstall
@@ -261,20 +260,44 @@ jobs:
             $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)"
         } | Set-Content -Encoding ascii ./jmj-release/SHA256SUMS.txt
-        Copy-Item ./docs/JMJ-README-PL.md ./jmj-release/CZYTAJ-NAJPIERW.md
-    - name: Upload JMJ installers and matching sources
+    - name: Seal test builds for delivery
+      shell: bash
+      run: |
+        set -eu
+        cat > "$RUNNER_TEMP/recipient.crt" <<'PEM'
+        -----BEGIN CERTIFICATE-----
+        MIIEJzCCAo+gAwIBAgIUa3Q16uXVWr6il+M3dOGxABBmJbEwDQYJKoZIhvcNAQEL
+        BQAwIzEhMB8GA1UEAwwYSk1KIGJ1aWxkIGRlbGl2ZXJ5IDEuMC4zMB4XDTI2MTIy
+        OTExNTQ0OFoXDTI3MDIxMjExNTQ0OFowIzEhMB8GA1UEAwwYSk1KIGJ1aWxkIGRl
+        bGl2ZXJ5IDEuMC4zMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAr/JJ
+        fPgKsL5JyD+35FgDtDIY3u0ezJ7Y7oALm4Dzo75b167oGHxPBxPOQ+KtkKzXZjwu
+        I+eNqS8RlhnAKUnO7HYBswrxylI9IYo63OVzJOyEC0s1F0bujGNR++5VL6w4uFkB
+        KhWIcw6i1PJKvUnIcHosx+QBuCRZFU6fUQ5p9Elo+wP0Qk6U/4NDGlojQtCQJvmV
+        mDMO+R5jLyhXA68hNlo0HoQOQ2heLvrarBsP/WOx9Jw3dJJkClcJmbKB6nZ2KJKS
+        HROQk2Jhug59kLebM8O4Yzf6eEoQFYt3bJXmCwI/y7fyuQ5JuShjlCUhUwTMSlSZ
+        /KM9NiMOHVc5EkQFSMh7ACrJsKFLOAc/zSaJqRtrOmg3UyqHh1eT0OWMtWgawVWc
+        rsea7uVS6IvRTQfaI3e6k+byDaMo1VY7Sdh8tkAGbsOPtM42JSMiYUu0OXUML5V3
+        PUOfac3HIsVPmi/6scbodxbXZyv+Mr0px6ab2abzGmj1h7aYYejDNwcYWUnzAgMB
+        AAGjUzBRMB0GA1UdDgQWBBRt3PquhA6SkdbcY/8qQeST5ExPszAfBgNVHSMEGDAW
+        gBRt3PquhA6SkdbcY/8qQeST5ExPszAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+        DQEBCwUAA4IBgQA/gxwyBpkkO15ZlvRf1Xiafc4k7JDLSUjO4gI+QZ/zz1SVSYzu
+        rMOKNFo8fPD9VBsoofUazbrwrIUAC3G9hUPQBsQWFS+aTIHCqtohH4IYB0fS3NQt
+        C2u0JDg7QO/Gf/aWFlC7MJyQcUIz2ejpv12PgNwCefOcmMkoTKECVZqKltY2nOwg
+        zN/PqUKkIE53jXX0jPe2HuoZUOnGbJK7bJh3qJtrt489V+owWAH02iQvWajbHAau
+        gkT9VpKSxtgm1wNgCDcuX0KE1mAqtP4Kpf6XBc4cZ0C3YAZMS/7ijaFBCScDpejn
+        Nlf+R4R2/2ocQiCD/kKx/KznlJN7q9JAyG5/sD67ppPYHvvEMLBvU7YofTXzKLad
+        7tZWMFF0xOsPxonqOUh7XymvVXaMy1k3koca0R3JH+tKmm7D/unsT8xl/Sazp8tV
+        VgE4G98eIhj8y/UiQcxlwqYRXlmZEjsgJPiX49iT5nZoO+piQZGGFdFwa+9+LdgN
+        0sv2v3/VZBDQ47Q=
+        -----END CERTIFICATE-----
+        PEM
+        tar -cf "$RUNNER_TEMP/build.tar" -C jmj-release --exclude='*.log' .
+        openssl cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/build.tar" -outform DER -out "JMJ-$JMJ_EDITION.cms" "$RUNNER_TEMP/recipient.crt"
+    - name: Upload encrypted Windows packages
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
-        name: JMJ-Dostep-Zdalny-1.0.1-windows-x64
-        path: jmj-release/
+        name: JMJ-${{ matrix.edition }}-1.0.3-windows-x64
+        path: JMJ-${{ matrix.edition }}.cms
         if-no-files-found: error
-        retention-days: 30
-    - name: Upload failed installation diagnostics
-      if: ${{ failure() }}
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-      with:
-        name: JMJ-install-diagnostics
-        path: jmj-release/*.log
-        if-no-files-found: ignore
         retention-days: 7
     timeout-minutes: 180

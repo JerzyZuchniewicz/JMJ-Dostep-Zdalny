@@ -1,5 +1,24 @@
 import 'package:flutter/material.dart';
 
+class JmjHeading extends StatelessWidget {
+  const JmjHeading({super.key, required this.receiveOnly});
+  final bool receiveOnly;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        color: const Color(0xff081c35),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(children: [
+          const Text('JMJ Sp. z o.o.',
+              style: TextStyle(color: Color(0xffefbf5b), fontSize: 17,
+                  fontWeight: FontWeight.bold)),
+          Text(receiveOnly ? 'Otrzymuję pomoc' : 'JMJ Serwis',
+              style: const TextStyle(color: Colors.white, fontSize: 15)),
+        ]),
+      );
+}
+
 class JmjHome extends StatefulWidget {
   const JmjHome({
     super.key,

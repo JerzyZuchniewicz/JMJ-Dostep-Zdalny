@@ -25,6 +25,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/jmj_source_link.dart';
+import '../widgets/jmj_access.dart';
 import '../widgets/jmj_home.dart';
 
 class DesktopHomePage extends StatefulWidget {
@@ -94,7 +95,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final isOutgoingOnly = bind.isOutgoingOnly();
     final children = <Widget>[
       if (!isOutgoingOnly) buildPresetPasswordWarning(),
-      if (bind.isCustomClient())
+      if (!isWindows && bind.isCustomClient())
         Align(
           alignment: Alignment.center,
           child: loadPowered(context),
@@ -103,12 +104,20 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         alignment: Alignment.center,
         child: loadLogo(),
       ),
-      if (isWindows) const Center(child: Text('JMJ Dostęp Zdalny')),
-      if (isWindows && (isIncomingOnly || isOutgoingOnly))
+      if (isWindows) JmjHeading(receiveOnly: isIncomingOnly),
+      if (isWindows && isOutgoingOnly)
         const Center(child: JmjSourceLink(compact: true)),
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
+      if (isWindows && !isOutgoingOnly)
+        JmjAccessButton(
+          installed: bind.mainIsInstalled(),
+          check: _checkJmjAccess,
+          openSettings: DesktopSettingPage.tabKeys.contains(SettingsTabKey.safety)
+              ? () => DesktopSettingPage.switch2page(SettingsTabKey.safety)
+              : null,
+        ).marginSymmetric(horizontal: 16, vertical: 6),
       FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
@@ -130,6 +139,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     ];
     if (isIncomingOnly) {
       children.addAll([
+        if (isWindows) const Center(child: JmjSourceLink(compact: true)),
         Divider(),
         OnlineStatusWidget(
           onSvcStatusChanged: () {
@@ -146,13 +156,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return ChangeNotifierProvider.value(
       value: gFFI.serverModel,
       child: Container(
-        width: isWindows && !isIncomingOnly ? 360.0 : (isIncomingOnly ? 280.0 : 200.0),
+        width: isWindows ? 360.0 : (isIncomingOnly ? 280.0 : 200.0),
         color: Theme.of(context).colorScheme.background,
         child: Stack(
           children: [
             Column(
               children: [
-                if (isWindows && !isIncomingOnly)
+                if (isWindows)
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _leftPaneScrollController,
@@ -166,12 +176,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     children: children,
                   ),
                 ),
-                if (!isWindows || isIncomingOnly) Expanded(child: Container())
+                if (!isWindows) Expanded(child: Container())
               ],
             ),
-            if (isOutgoingOnly)
+            if (isOutgoingOnly || (isWindows && isIncomingOnly))
               Positioned(
-                bottom: 6,
+                top: 8,
                 left: 12,
                 child: Align(
                   alignment: Alignment.centerLeft,
@@ -319,6 +329,30 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  Future<JmjAccessCheck> _checkJmjAccess() async {
+    if (!await bind.optionSynced()) {
+      throw StateError('JMJ settings have not synced yet');
+    }
+    final running =
+        await bind.mainGetCommon(key: 'jmj-windows-service-running') == 'true' &&
+        !mainGetBoolOptionSync(kOptionStopService);
+    final hasPassword = running &&
+        await bind.mainGetCommon(key: 'permanent-password-set') == 'true';
+    final access = bind.mainGetOptionSync(key: kOptionAccessMode);
+    final method = bind.mainGetOptionSync(key: kOptionVerificationMethod);
+    final approval = bind.mainGetOptionSync(key: kOptionApproveMode);
+    return JmjAccessCheck(
+      service: running,
+      requiresWindow: mainGetBoolOptionSync(jmjRequireOpenWindow),
+      acceptsPassword: const ['', 'password', 'password-click'].contains(approval),
+      hasPermanentPassword: hasPassword &&
+          const ['', kUsePermanentPassword, kUseBothPasswords].contains(method),
+      control: access == 'full' ||
+          (access != 'view' && mainGetBoolOptionSync(kOptionEnableKeyboard)),
+      online: gFFI.serverModel.connectStatus == 1,
+    );
+  }
+
   buildPasswordBoard(BuildContext context) {
     return ChangeNotifierProvider.value(
         value: gFFI.serverModel,
@@ -335,6 +369,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     final showOneTime = model.approveMode != 'click' &&
         model.verificationMethod != kUsePermanentPassword;
+    if (isWindows && (!showOneTime || svcStopped.value)) {
+      return const SizedBox.shrink();
+    }
     return Container(
       margin: EdgeInsets.only(left: 20.0, right: 16, top: 13, bottom: 13),
       child: Row(
@@ -451,7 +488,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    isWindows ? 'Pomoc serwisanta JMJ' : translate("Your Desktop"),
+                    isWindows ? 'Dostęp do tego komputera' : translate("Your Desktop"),
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -460,11 +497,26 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           SizedBox(
             height: 10.0,
           ),
-          if (!isOutgoingOnly)
+          if (isWindows && !isOutgoingOnly)
+            Consumer<ServerModel>(builder: (context, model, _) {
+              final String tip;
+              if (svcStopped.value) {
+                tip = 'Aby odbierać połączenia, uruchom usługę JMJ.';
+              } else if (model.approveMode == 'click') {
+                tip = 'Podaj ID zaufanej osobie i zaakceptuj jej prośbę '
+                    'na tym komputerze.';
+              } else if (model.verificationMethod == kUsePermanentPassword) {
+                tip = 'Na drugim komputerze wpisz to ID i stałe hasło JMJ. '
+                    'Zachowaj hasło dla siebie.';
+              } else {
+                tip = 'Podaj zaufanemu serwisantowi swój numer ID '
+                    'i hasło jednorazowe.';
+              }
+              return Text(tip, style: Theme.of(context).textTheme.bodySmall);
+            })
+          else if (!isOutgoingOnly)
             Text(
-              isWindows
-                  ? 'Przekaż serwisantowi JMJ poniższy numer i jednorazowe hasło.'
-                  : translate("desk_tip"),
+              translate("desk_tip"),
               overflow: TextOverflow.clip,
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -931,7 +983,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       return;
     }
     if (renderObject is RenderBox) {
-      final size = renderObject.size;
+      final natural = renderObject.size;
+      final size = isWindows
+          ? Size(360, natural.height.clamp(320.0, 620.0).toDouble())
+          : natural;
       if (size != imcomingOnlyHomeSize) {
         imcomingOnlyHomeSize = size;
         windowManager.setSize(getIncomingOnlyHomeSize());

@@ -28,6 +28,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
 import '../widgets/jmj_source_link.dart';
+import '../widgets/jmj_access.dart';
 import '../../jmj_build_info.dart';
 
 const double _kTabWidth = 200;
@@ -73,7 +74,8 @@ class DesktopSettingPage extends StatefulWidget {
         !bind.isDisableSettings() &&
         bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
       SettingsTabKey.safety,
-    if (!bind.isDisableSettings() &&
+    if (!(isWindows && bind.isIncomingOnly()) &&
+        !bind.isDisableSettings() &&
         bind.mainGetBuildinOption(key: kOptionHideNetworkSetting) != 'Y')
       SettingsTabKey.network,
     if (!bind.isIncomingOnly()) SettingsTabKey.display,
@@ -1047,8 +1049,23 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             preventMouseKeyBuilder(
               block: locked,
               child: Column(children: [
-                permissions(context),
-                password(context),
+                if (isWindows && bind.mainIsInstalled()) ...[
+                  _Card(title: 'Stały dostęp do tego komputera', children: [
+                    _OptionCheckBox(
+                        context, jmjBackgroundLabel, jmjRequireOpenWindow,
+                        reverse: true, enabled: !locked),
+                    const Text('Gdy zaznaczysz to pole, możesz zamknąć okno. '
+                        'Połączenia odbiera wtedy usługa JMJ działająca w tle '
+                        'w systemie Windows. Aby łączyć się bez pomocy osoby '
+                        'przy komputerze, wybierz „Hasło” i ustaw stałe hasło.')
+                        .marginOnly(left: _kContentHSubMargin, bottom: 6),
+                  ]),
+                  password(context),
+                  permissions(context),
+                ] else ...[
+                  permissions(context),
+                  password(context),
+                ],
                 _Card(title: '2FA', children: [tfa()]),
                 if (!isChangeIdDisabled())
                   _Card(title: 'ID', children: [changeId()]),
@@ -1315,7 +1332,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
           ];
           List<String> passwordValues = [
             translate('Use one-time password'),
-            translate('Use permanent password'),
+            isWindows ? 'Użyj stałego hasła' : translate('Use permanent password'),
             translate('Use both passwords'),
           ];
           bool tmpEnabled = model.verificationMethod != kUsePermanentPassword;
@@ -1419,9 +1436,13 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             defaultOptionApproveMode
           ];
           final modeValues = [
-            translate('Accept sessions via password'),
-            translate('Accept sessions via click'),
-            translate('Accept sessions via both'),
+            isWindows ? 'Hasło' : translate('Accept sessions via password'),
+            isWindows
+                ? 'Potwierdzenie na tym komputerze'
+                : translate('Accept sessions via click'),
+            isWindows
+                ? 'Hasło lub potwierdzenie'
+                : translate('Accept sessions via both'),
           ];
           var modeInitialKey = model.approveMode;
           if (!modeKeys.contains(modeInitialKey)) {
@@ -1452,7 +1473,9 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             if (usePassword) numericOneTimePassword,
             if (usePassword) radios[1],
             if (usePassword && !isChangePermanentPasswordDisabled())
-              _SubButton('Set permanent password', setPasswordDialog,
+              _SubButton(
+                  isWindows ? 'Ustaw stałe hasło' : 'Set permanent password',
+                  setPasswordDialog,
                   permEnabled && !locked),
             // if (usePassword)
             //   hide_cm(!locked).marginOnly(left: _kContentHSubMargin - 6),
@@ -1474,7 +1497,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       _OptionCheckBox(context, 'keep-awake-during-incoming-sessions-label',
           kOptionKeepAwakeDuringIncomingSessions,
           reverse: false, enabled: enabled),
-      if (bind.mainIsInstalled())
+      if (!isWindows && bind.mainIsInstalled())
         _OptionCheckBox(context, 'allow-only-conn-window-open-tip',
             'allow-only-conn-window-open',
             reverse: false, enabled: enabled),
@@ -2677,7 +2700,7 @@ class _AboutState extends State<_About> {
                   ).marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString('https://rustdesk.com');
+                    launchUrlString(isWindows ? 'https://jmj-uslugi.pl/' : 'https://rustdesk.com');
                   },
                   child: Text(
                     translate('Website'),

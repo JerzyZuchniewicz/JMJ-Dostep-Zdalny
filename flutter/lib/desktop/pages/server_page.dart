@@ -1008,7 +1008,7 @@ class _CmControlPanel extends StatelessWidget {
           ),
         ),
         Offstage(
-          offstage: !client.fromSwitch,
+          offstage: !client.fromSwitch || bind.isIncomingOnly(),
           child: buildButton(context,
               color: Colors.purple,
               onClick: () => handleSwitchBack(context),

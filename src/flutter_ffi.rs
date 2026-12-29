@@ -50,7 +50,7 @@ fn initialize(app_dir: &str, custom_client_config: &str) {
         *config::APP_DIR.write().unwrap() = app_dir.to_owned();
     }
     // core_main's load_custom_client does not work for flutter since it is only applied to its load_library in main.c
-    if custom_client_config.is_empty() {
+    if custom_client_config.is_empty() || crate::jmj::receive_only() {
         crate::load_custom_client();
     } else {
         crate::read_custom_client(custom_client_config);
@@ -2555,7 +2555,7 @@ pub fn main_support_remove_wallpaper() -> bool {
 }
 
 pub fn is_incoming_only() -> SyncReturn<bool> {
-    SyncReturn(config::is_incoming_only())
+    SyncReturn(crate::jmj::receive_only() || config::is_incoming_only())
 }
 
 pub fn is_outgoing_only() -> SyncReturn<bool> {
@@ -2797,6 +2797,11 @@ pub fn main_get_common(key: String) -> String {
         };
         #[cfg(not(target_os = "linux"))]
         return String::new();
+    } else if key == "jmj-windows-service-running" {
+        #[cfg(target_os = "windows")]
+        return crate::platform::windows::is_self_service_running().to_string();
+        #[cfg(not(target_os = "windows"))]
+        return false.to_string();
     } else if key == "permanent-password-set" {
         return ui_interface::is_permanent_password_set().to_string();
     } else if key == "local-permanent-password-set" {

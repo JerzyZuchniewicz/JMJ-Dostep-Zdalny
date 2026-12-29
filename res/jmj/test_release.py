@@ -5,18 +5,22 @@ import types
 import unittest
 import os
 
-from prepare_release import build_info, rtf
+from prepare_release import build_info, notice_text, rtf
 
 
 class ReleaseTests(unittest.TestCase):
-    def test_source_offer_identifies_the_actual_fork_and_full_commit(self):
-        commit = "1" * 40
-        self.assertEqual(build_info("owner/jmj", commit)["source_url"], f"https://github.com/owner/jmj/tree/{commit}")
-        for repository in ("rustdesk/rustdesk", "owner/repo?secret", "../local"):
-            with self.assertRaises(ValueError):
-                build_info(repository, commit)
+    def test_source_offer_has_no_repository_or_owner(self):
+        for edition in ("Klient", "Serwis"):
+            info = build_info(edition)
+            self.assertRegex(info["source_url"], r"^https://drive[.]google[.]com/file/d/[A-Za-z0-9_-]{20,}/view$")
+            self.assertNotIn("repository", info)
+            self.assertNotIn("github", notice_text(info).lower())
+            self.assertIn(info["source_url"], notice_text(info))
+            self.assertIn(edition, notice_text(info))
+            self.assertLess(notice_text(info).index("JMJ Sp."), notice_text(info).index("RustDesk"))
         with self.assertRaises(ValueError):
-            build_info("owner/jmj", "short")
+            build_info("unknown")
+        self.assertNotEqual(build_info("Klient")["product_id"], build_info("Serwis")["product_id"])
 
     def test_polish_name_and_license_are_preserved_in_rtf(self):
         result = rtf("JMJ Dostęp Zdalny\nGNU {AGPL} \\ license")

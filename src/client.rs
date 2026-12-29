@@ -433,6 +433,10 @@ impl Client {
         (i32, String),
         bool,
     )> {
+        // The support recipient never starts a session, including a reverse session.
+        if crate::jmj::receive_only() {
+            bail!("Incoming only mode");
+        }
         if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {
             bail!("Incoming only mode");
         }
