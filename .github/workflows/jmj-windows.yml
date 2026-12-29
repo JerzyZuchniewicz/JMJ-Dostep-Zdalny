@@ -26,7 +26,7 @@ env:
   VCPKG_BINARY_SOURCES: clear
 jobs:
   generate-bridge:
-    if: github.event.before != '2aacd9fad20a48b2f290a5f777a485ed367edd2d'
+    if: github.event.before != '39fab5da252bbcdef75616e23db6b9949c447648'
     uses: ./.github/workflows/bridge.yml
     with:
       use-cache: false
@@ -55,7 +55,7 @@ jobs:
       matrix:
         # This test-only correction is needed by the recipient job.
         # Subsequent releases and manual runs always build both.
-        edition: ${{ fromJSON(github.event.before == '2aacd9fad20a48b2f290a5f777a485ed367edd2d' && '["Klient"]' || '["Klient","Serwis"]') }}
+        edition: ${{ fromJSON(github.event.before == '39fab5da252bbcdef75616e23db6b9949c447648' && '["Klient"]' || '["Klient","Serwis"]') }}
         job:
         - target: x86_64-pc-windows-msvc
           os: windows-2022
@@ -246,7 +246,10 @@ jobs:
       run: |
         # The build's own features, so the tests see the code that ships.
         FEATURES=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }} --print-features)
-        cargo test --locked --release --lib --features "$FEATURES"
+        # Multiple tests use process-global APP_NAME for the peer settings path.
+        # Keep unrelated test cases isolated while preserving their internal concurrency.
+        cargo test --locked --release --lib --features "$FEATURES" -- --test-threads=1
+        cargo test --locked --release --lib --features "$FEATURES" client::login_method::tests:: -- --test-threads=1
         # Its Windows tests run nowhere else.
         cargo test --locked --release -p clipboard
     - name: find Runner.res
