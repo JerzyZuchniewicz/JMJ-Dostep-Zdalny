@@ -26,7 +26,7 @@ env:
   VCPKG_BINARY_SOURCES: clear
 jobs:
   generate-bridge:
-    if: github.event.before != '22240f29d563905f69addfb5e02ce4212e362a8e'
+    if: github.event.before != 'e23bf48f2488b07d00022eafe6c61392526d78e9'
     uses: ./.github/workflows/bridge.yml
     with:
       use-cache: false
@@ -73,6 +73,44 @@ jobs:
         python res/jmj/prepare_release.py --edition "$env:JMJ_EDITION" --archive jmj-release/JMJ-1.0.3-source.tar.gz
         if ($LASTEXITCODE -ne 0) { throw "JMJ preparation failed" }
         python -m unittest discover -s res/jmj -p "test_*.py"
+    - name: Verify packaging before compiling
+      shell: bash
+      run: |
+        set -eu
+        cat > recipient.crt <<'PEM'
+        -----BEGIN CERTIFICATE-----
+        MIIEJzCCAo+gAwIBAgIUa3Q16uXVWr6il+M3dOGxABBmJbEwDQYJKoZIhvcNAQEL
+        BQAwIzEhMB8GA1UEAwwYSk1KIGJ1aWxkIGRlbGl2ZXJ5IDEuMC4zMB4XDTI2MTIy
+        OTExNTQ0OFoXDTI3MDIxMjExNTQ0OFowIzEhMB8GA1UEAwwYSk1KIGJ1aWxkIGRl
+        bGl2ZXJ5IDEuMC4zMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAr/JJ
+        fPgKsL5JyD+35FgDtDIY3u0ezJ7Y7oALm4Dzo75b167oGHxPBxPOQ+KtkKzXZjwu
+        I+eNqS8RlhnAKUnO7HYBswrxylI9IYo63OVzJOyEC0s1F0bujGNR++5VL6w4uFkB
+        KhWIcw6i1PJKvUnIcHosx+QBuCRZFU6fUQ5p9Elo+wP0Qk6U/4NDGlojQtCQJvmV
+        mDMO+R5jLyhXA68hNlo0HoQOQ2heLvrarBsP/WOx9Jw3dJJkClcJmbKB6nZ2KJKS
+        HROQk2Jhug59kLebM8O4Yzf6eEoQFYt3bJXmCwI/y7fyuQ5JuShjlCUhUwTMSlSZ
+        /KM9NiMOHVc5EkQFSMh7ACrJsKFLOAc/zSaJqRtrOmg3UyqHh1eT0OWMtWgawVWc
+        rsea7uVS6IvRTQfaI3e6k+byDaMo1VY7Sdh8tkAGbsOPtM42JSMiYUu0OXUML5V3
+        PUOfac3HIsVPmi/6scbodxbXZyv+Mr0px6ab2abzGmj1h7aYYejDNwcYWUnzAgMB
+        AAGjUzBRMB0GA1UdDgQWBBRt3PquhA6SkdbcY/8qQeST5ExPszAfBgNVHSMEGDAW
+        gBRt3PquhA6SkdbcY/8qQeST5ExPszAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+        DQEBCwUAA4IBgQA/gxwyBpkkO15ZlvRf1Xiafc4k7JDLSUjO4gI+QZ/zz1SVSYzu
+        rMOKNFo8fPD9VBsoofUazbrwrIUAC3G9hUPQBsQWFS+aTIHCqtohH4IYB0fS3NQt
+        C2u0JDg7QO/Gf/aWFlC7MJyQcUIz2ejpv12PgNwCefOcmMkoTKECVZqKltY2nOwg
+        zN/PqUKkIE53jXX0jPe2HuoZUOnGbJK7bJh3qJtrt489V+owWAH02iQvWajbHAau
+        gkT9VpKSxtgm1wNgCDcuX0KE1mAqtP4Kpf6XBc4cZ0C3YAZMS/7ijaFBCScDpejn
+        Nlf+R4R2/2ocQiCD/kKx/KznlJN7q9JAyG5/sD67ppPYHvvEMLBvU7YofTXzKLad
+        7tZWMFF0xOsPxonqOUh7XymvVXaMy1k3koca0R3JH+tKmm7D/unsT8xl/Sazp8tV
+        VgE4G98eIhj8y/UiQcxlwqYRXlmZEjsgJPiX49iT5nZoO+piQZGGFdFwa+9+LdgN
+        0sv2v3/VZBDQ47Q=
+        -----END CERTIFICATE-----
+        PEM
+        tar -cf check.tar -C jmj-release LICENCE
+        split -b 20M -d -a 2 check.tar check-
+        cmp check.tar check-00
+        rm check-00
+        openssl cms -encrypt -binary -aes-256-cbc -in check.tar -outform DER -out check.cms recipient.crt
+        test -s check.cms
+        rm check.tar check.cms
     - name: Restore bridge files
       uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
       with:
@@ -277,40 +315,59 @@ jobs:
       shell: bash
       run: |
         set -eu
-        cat > "$RUNNER_TEMP/recipient.crt" <<'PEM'
-        -----BEGIN CERTIFICATE-----
-        MIIEJzCCAo+gAwIBAgIUa3Q16uXVWr6il+M3dOGxABBmJbEwDQYJKoZIhvcNAQEL
-        BQAwIzEhMB8GA1UEAwwYSk1KIGJ1aWxkIGRlbGl2ZXJ5IDEuMC4zMB4XDTI2MTIy
-        OTExNTQ0OFoXDTI3MDIxMjExNTQ0OFowIzEhMB8GA1UEAwwYSk1KIGJ1aWxkIGRl
-        bGl2ZXJ5IDEuMC4zMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAr/JJ
-        fPgKsL5JyD+35FgDtDIY3u0ezJ7Y7oALm4Dzo75b167oGHxPBxPOQ+KtkKzXZjwu
-        I+eNqS8RlhnAKUnO7HYBswrxylI9IYo63OVzJOyEC0s1F0bujGNR++5VL6w4uFkB
-        KhWIcw6i1PJKvUnIcHosx+QBuCRZFU6fUQ5p9Elo+wP0Qk6U/4NDGlojQtCQJvmV
-        mDMO+R5jLyhXA68hNlo0HoQOQ2heLvrarBsP/WOx9Jw3dJJkClcJmbKB6nZ2KJKS
-        HROQk2Jhug59kLebM8O4Yzf6eEoQFYt3bJXmCwI/y7fyuQ5JuShjlCUhUwTMSlSZ
-        /KM9NiMOHVc5EkQFSMh7ACrJsKFLOAc/zSaJqRtrOmg3UyqHh1eT0OWMtWgawVWc
-        rsea7uVS6IvRTQfaI3e6k+byDaMo1VY7Sdh8tkAGbsOPtM42JSMiYUu0OXUML5V3
-        PUOfac3HIsVPmi/6scbodxbXZyv+Mr0px6ab2abzGmj1h7aYYejDNwcYWUnzAgMB
-        AAGjUzBRMB0GA1UdDgQWBBRt3PquhA6SkdbcY/8qQeST5ExPszAfBgNVHSMEGDAW
-        gBRt3PquhA6SkdbcY/8qQeST5ExPszAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
-        DQEBCwUAA4IBgQA/gxwyBpkkO15ZlvRf1Xiafc4k7JDLSUjO4gI+QZ/zz1SVSYzu
-        rMOKNFo8fPD9VBsoofUazbrwrIUAC3G9hUPQBsQWFS+aTIHCqtohH4IYB0fS3NQt
-        C2u0JDg7QO/Gf/aWFlC7MJyQcUIz2ejpv12PgNwCefOcmMkoTKECVZqKltY2nOwg
-        zN/PqUKkIE53jXX0jPe2HuoZUOnGbJK7bJh3qJtrt489V+owWAH02iQvWajbHAau
-        gkT9VpKSxtgm1wNgCDcuX0KE1mAqtP4Kpf6XBc4cZ0C3YAZMS/7ijaFBCScDpejn
-        Nlf+R4R2/2ocQiCD/kKx/KznlJN7q9JAyG5/sD67ppPYHvvEMLBvU7YofTXzKLad
-        7tZWMFF0xOsPxonqOUh7XymvVXaMy1k3koca0R3JH+tKmm7D/unsT8xl/Sazp8tV
-        VgE4G98eIhj8y/UiQcxlwqYRXlmZEjsgJPiX49iT5nZoO+piQZGGFdFwa+9+LdgN
-        0sv2v3/VZBDQ47Q=
-        -----END CERTIFICATE-----
-        PEM
-        tar -cf "$RUNNER_TEMP/build.tar" -C jmj-release --exclude='*.log' .
-        openssl cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/build.tar" -outform DER -out "JMJ-$JMJ_EDITION.cms" "$RUNNER_TEMP/recipient.crt"
-    - name: Upload encrypted Windows packages
+        tar -cf build.tar --exclude='*.log' -C jmj-release .
+        openssl cms -encrypt -binary -aes-256-cbc -in build.tar -outform DER -out "JMJ-$JMJ_EDITION.cms" recipient.crt
+        test -s "JMJ-$JMJ_EDITION.cms"
+        split -b 20M -d -a 2 "JMJ-$JMJ_EDITION.cms" piece-
+        test -s piece-00
+        test ! -f piece-06
+        sha256sum "JMJ-$JMJ_EDITION.cms"
+    - name: Upload encrypted package part 00
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
-        name: JMJ-${{ matrix.edition }}-1.0.3-windows-x64
-        path: JMJ-${{ matrix.edition }}.cms
-        if-no-files-found: error
+        name: JMJ-${{ matrix.edition }}-1.0.3-part-00
+        path: piece-00
+        if-no-files-found: ignore
+        compression-level: 0
+        retention-days: 7
+    - name: Upload encrypted package part 01
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: JMJ-${{ matrix.edition }}-1.0.3-part-01
+        path: piece-01
+        if-no-files-found: ignore
+        compression-level: 0
+        retention-days: 7
+    - name: Upload encrypted package part 02
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: JMJ-${{ matrix.edition }}-1.0.3-part-02
+        path: piece-02
+        if-no-files-found: ignore
+        compression-level: 0
+        retention-days: 7
+    - name: Upload encrypted package part 03
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: JMJ-${{ matrix.edition }}-1.0.3-part-03
+        path: piece-03
+        if-no-files-found: ignore
+        compression-level: 0
+        retention-days: 7
+    - name: Upload encrypted package part 04
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: JMJ-${{ matrix.edition }}-1.0.3-part-04
+        path: piece-04
+        if-no-files-found: ignore
+        compression-level: 0
+        retention-days: 7
+    - name: Upload encrypted package part 05
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: JMJ-${{ matrix.edition }}-1.0.3-part-05
+        path: piece-05
+        if-no-files-found: ignore
+        compression-level: 0
         retention-days: 7
     timeout-minutes: 180
