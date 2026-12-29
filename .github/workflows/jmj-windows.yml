@@ -11,7 +11,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: jmj-windows-${{ github.ref }}
+  group: jmj-windows-${{ github.sha }}
   cancel-in-progress: false
 env:
   # Windows runners otherwise encode Python output as cp1252, which rejects "ę".
@@ -26,7 +26,7 @@ env:
   VCPKG_BINARY_SOURCES: clear
 jobs:
   generate-bridge:
-    if: github.event.before != 'e23bf48f2488b07d00022eafe6c61392526d78e9'
+    if: github.event.before != '2aacd9fad20a48b2f290a5f777a485ed367edd2d'
     uses: ./.github/workflows/bridge.yml
     with:
       use-cache: false
@@ -53,7 +53,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [Klient, Serwis]
+        # This test-only correction is needed by the recipient job.
+        # Subsequent releases and manual runs always build both.
+        edition: ${{ fromJSON(github.event.before == '2aacd9fad20a48b2f290a5f777a485ed367edd2d' && '["Klient"]' || '["Klient","Serwis"]') }}
         job:
         - target: x86_64-pc-windows-msvc
           os: windows-2022

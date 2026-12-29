@@ -43,15 +43,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn edition_is_baked_into_the_windows_binary() {
-        super::apply_client_policy();
-        if option_env!("JMJ_EDITION") == Some("Serwis") {
-            assert!(!super::receive_only());
-        } else {
-            assert!(super::receive_only());
-            assert!(hbb_common::config::is_incoming_only());
-            assert!(hbb_common::config::is_disable_ab());
-            assert!(hbb_common::config::is_disable_account());
-        }
+        // Never set process-wide HARD_SETTINGS in the shared test process.
+        // The installed --jmj-edition probe checks the actual configuration.
+        let recipient = option_env!("JMJ_EDITION") != Some("Serwis");
+        assert_eq!(super::receive_only(), recipient);
+        #[cfg(feature = "flutter")]
+        assert_eq!(crate::flutter_ffi::is_incoming_only().0, recipient);
     }
 
     #[test]

@@ -77,6 +77,11 @@ mod tests {
                 None,
                 method.to_owned(),
             );
+            if crate::jmj::receive_only() {
+                assert!(result.0.contains("Incoming only mode"), "{}", result.0);
+                assert!(crate::flutter::sessions::get_session_by_session_id(&session_id).is_none());
+                continue;
+            }
             let monitor_session_id = uuid::Uuid::new_v4();
             let monitor_result = crate::flutter_ffi::session_add_existed_sync(
                 format!("login-method-init-{}", session_id),
@@ -108,6 +113,33 @@ mod tests {
                 request.login_request().password.is_empty(),
                 method == "request-approval"
             );
+        }
+    }
+
+    #[test]
+    fn recipient_refuses_every_outbound_session_before_registration() {
+        if !crate::jmj::receive_only() {
+            return;
+        }
+        for kind in 0..6 {
+            let id = uuid::Uuid::new_v4();
+            let result = crate::flutter_ffi::session_add_sync(
+                id,
+                format!("recipient-{}", id),
+                kind == 1,
+                kind == 2,
+                kind == 3 || kind == 4,
+                kind == 4,
+                kind == 5,
+                uuid::Uuid::new_v4().to_string(),
+                true,
+                String::new(),
+                false,
+                None,
+                "request-approval".to_string(),
+            );
+            assert!(result.0.contains("Incoming only mode"), "{}", result.0);
+            assert!(crate::flutter::sessions::get_session_by_session_id(&id).is_none());
         }
     }
 
